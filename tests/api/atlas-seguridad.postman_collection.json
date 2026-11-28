@@ -1,6 +1,6 @@
 {
   "info": {
-    "_postman_id": "254ac51f-b107-419a-8d6f-137a875b4eb2",
+    "_postman_id": "bd6afe68-e1b4-4bbe-8376-5456143c17fe",
     "name": "Atlas – Regresión de seguridad de la API (EP5)",
     "description": "Suite automatizada ejecutada por Newman en la etapa 5 del pipeline atlas-ci. Cubre CP-FUNC-05, CP-AUTO-01 (INC-01), CP-SEG-02 y controles transversales.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
@@ -417,7 +417,7 @@
                   "pm.test(\"HTTP 404 (no confirma existencia del recurso ajeno)\", () => pm.response.to.have.status(404));",
                   "pm.test(\"La respuesta no contiene datos de la empresa B\", () => {",
                   "  const txt = pm.response.text();",
-                  "  pm.expect(txt).to.not.include(pm.collectionVariables.get(\"rut_cliente_B\"));",
+                  "  pm.expect(txt).to.not.include(pm.variables.get(\"rut_cliente_B\"));",
                   "  pm.expect(txt).to.not.include(\"Empresa B\");",
                   "});"
                 ]
@@ -451,7 +451,7 @@
                   "pm.test(\"HTTP 404 (no confirma existencia del recurso ajeno)\", () => pm.response.to.have.status(404));",
                   "pm.test(\"La respuesta no contiene datos de la empresa B\", () => {",
                   "  const txt = pm.response.text();",
-                  "  pm.expect(txt).to.not.include(pm.collectionVariables.get(\"rut_cliente_B\"));",
+                  "  pm.expect(txt).to.not.include(pm.variables.get(\"rut_cliente_B\"));",
                   "  pm.expect(txt).to.not.include(\"Empresa B\");",
                   "});"
                 ]
@@ -498,7 +498,7 @@
                   "pm.test(\"HTTP 404 (no confirma existencia del recurso ajeno)\", () => pm.response.to.have.status(404));",
                   "pm.test(\"La respuesta no contiene datos de la empresa B\", () => {",
                   "  const txt = pm.response.text();",
-                  "  pm.expect(txt).to.not.include(pm.collectionVariables.get(\"rut_cliente_B\"));",
+                  "  pm.expect(txt).to.not.include(pm.variables.get(\"rut_cliente_B\"));",
                   "  pm.expect(txt).to.not.include(\"Empresa B\");",
                   "});"
                 ]
@@ -537,7 +537,7 @@
                   "pm.test(\"HTTP 404 (no confirma existencia del recurso ajeno)\", () => pm.response.to.have.status(404));",
                   "pm.test(\"La respuesta no contiene datos de la empresa B\", () => {",
                   "  const txt = pm.response.text();",
-                  "  pm.expect(txt).to.not.include(pm.collectionVariables.get(\"rut_cliente_B\"));",
+                  "  pm.expect(txt).to.not.include(pm.variables.get(\"rut_cliente_B\"));",
                   "  pm.expect(txt).to.not.include(\"Empresa B\");",
                   "});"
                 ]
@@ -571,7 +571,7 @@
                   "pm.test(\"HTTP 404 (no confirma existencia del recurso ajeno)\", () => pm.response.to.have.status(404));",
                   "pm.test(\"La respuesta no contiene datos de la empresa B\", () => {",
                   "  const txt = pm.response.text();",
-                  "  pm.expect(txt).to.not.include(pm.collectionVariables.get(\"rut_cliente_B\"));",
+                  "  pm.expect(txt).to.not.include(pm.variables.get(\"rut_cliente_B\"));",
                   "  pm.expect(txt).to.not.include(\"Empresa B\");",
                   "});"
                 ]
@@ -605,7 +605,7 @@
                   "pm.test(\"HTTP 404 (no confirma existencia del recurso ajeno)\", () => pm.response.to.have.status(404));",
                   "pm.test(\"La respuesta no contiene datos de la empresa B\", () => {",
                   "  const txt = pm.response.text();",
-                  "  pm.expect(txt).to.not.include(pm.collectionVariables.get(\"rut_cliente_B\"));",
+                  "  pm.expect(txt).to.not.include(pm.variables.get(\"rut_cliente_B\"));",
                   "  pm.expect(txt).to.not.include(\"Empresa B\");",
                   "});",
                   "",
