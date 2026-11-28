@@ -1,0 +1,300 @@
+# =====================================================================
+#  Atlas – Pipeline de calidad y seguridad (CI/CD)
+#  ISY1102 – Evaluación Parcial N° 5 – O. Palma, A. Ruiz
+#  Cada etapa es un control automatizado. Si una etapa falla, el
+#  pull request no puede integrarse (protección de rama en GitHub).
+#  Trazabilidad normativa: ver comentarios "Norma:" en cada job.
+# =====================================================================
+name: atlas-ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * *"        # Ejecución nocturna (03:00 Chile): ZAP completo + k6
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+
+concurrency:
+  group: atlas-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+  BASE_URL: "https://localhost:8443"
+  API_URL: "https://localhost:8443/api"
+
+jobs:
+  # -------------------------------------------------------------------
+  # ETAPA 1 – Detección de secretos
+  # Norma: ISO/IEC 27001 A.8.24 y A.5.17; Ley 21.719 (deber de seguridad)
+  # -------------------------------------------------------------------
+  secretos:
+    name: "1 · Secretos (Gitleaks)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # -------------------------------------------------------------------
+  # ETAPA 2a – SAST: análisis estático del código propio
+  # Norma: ISO/IEC 27001 A.8.28 (codificación segura); OWASP A03
+  # -------------------------------------------------------------------
+  sast:
+    name: "2a · SAST (SonarQube + Semgrep)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Semgrep (reglas OWASP, Express y React)
+        run: |
+          docker run --rm -v "$PWD:/src" semgrep/semgrep \
+            semgrep scan --config p/owasp-top-ten --config p/nodejsscan \
+            --config p/react --error --sarif --output /src/semgrep.sarif
+      - name: Publicar hallazgos Semgrep
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep.sarif
+      - name: SonarQube scan
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+      - name: Quality Gate (bloqueante)
+        uses: SonarSource/sonarqube-quality-gate-action@v1
+        timeout-minutes: 5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  # -------------------------------------------------------------------
+  # ETAPA 2b – SCA: dependencias de terceros
+  # Norma: ISO/IEC 27001 A.8.8 (vulnerabilidades técnicas); OWASP A06
+  # -------------------------------------------------------------------
+  sca:
+    name: "2b · SCA (npm audit + Dependency Review)"
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [api, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: npm audit (falla ante severidad alta o crítica)
+        working-directory: ${{ matrix.app }}
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=high --omit=dev
+      - name: Revisión de dependencias nuevas del PR
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          deny-licenses: AGPL-3.0, GPL-3.0
+
+  # -------------------------------------------------------------------
+  # ETAPA 3 – Pruebas unitarias con umbral de cobertura
+  # Norma: ISO/IEC 25010 (mantenibilidad – capacidad de prueba)
+  # -------------------------------------------------------------------
+  unitarias:
+    name: "3 · Unitarias (Vitest ≥ 80 %)"
+    runs-on: ubuntu-latest
+    needs: [secretos]
+    strategy:
+      matrix:
+        app: [api, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+      - working-directory: ${{ matrix.app }}
+        run: |
+          npm ci
+          npx vitest run --coverage \
+            --coverage.thresholds.lines=80 --coverage.thresholds.branches=80
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cobertura-${{ matrix.app }}
+          path: ${{ matrix.app }}/coverage
+          retention-days: 90
+
+  # -------------------------------------------------------------------
+  # ETAPA 4 – Construcción y escaneo de imágenes Docker
+  # Norma: ISO/IEC 27001 A.8.8 y A.8.9 (gestión de configuración)
+  # -------------------------------------------------------------------
+  imagenes:
+    name: "4 · Imágenes (Hadolint + Trivy)"
+    runs-on: ubuntu-latest
+    needs: [sast, sca, unitarias]
+    strategy:
+      matrix:
+        app: [api, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hadolint (buenas prácticas del Dockerfile)
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: ${{ matrix.app }}/Dockerfile
+      - name: Construir imagen
+        run: docker build -t atlas-${{ matrix.app }}:${{ github.sha }} ${{ matrix.app }}
+      - name: Trivy (falla ante CVE alta o crítica corregible)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: atlas-${{ matrix.app }}:${{ github.sha }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+
+  # -------------------------------------------------------------------
+  # ETAPA 5 – Pruebas de API y E2E en ambiente efímero
+  # Norma: ISO/IEC 27001 A.8.29 (pruebas de seguridad), A.8.31 y A.8.33
+  #        (ambiente separado y solo datos sintéticos); Ley 21.719
+  # -------------------------------------------------------------------
+  api-e2e:
+    name: "5 · API (Newman) + E2E (Playwright)"
+    runs-on: ubuntu-latest
+    needs: [imagenes]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Levantar ambiente efímero con datos sintéticos
+        env:
+          JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+          DB_PASSWORD: ${{ secrets.CI_DB_PASSWORD }}
+        run: |
+          docker compose -f docker-compose.ci.yml up -d --build --wait
+          docker compose -f docker-compose.ci.yml exec -T atlas-api npm run seed:synthetic
+      - name: Newman – regresión de seguridad de la API
+        run: |
+          npx --yes newman@6 run tests/api/atlas-seguridad.postman_collection.json \
+            -e tests/api/atlas-ci.postman_environment.json \
+            --insecure --bail failure \
+            --reporters cli,junit --reporter-junit-export reportes/newman.xml
+      - name: Playwright – E2E, XSS, accesibilidad y compatibilidad
+        working-directory: tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps
+          npx playwright test
+      - name: Evidencia (retención 90 días)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-api-e2e
+          path: |
+            reportes/
+            tests/e2e/playwright-report/
+          retention-days: 90
+      - name: Apagar ambiente
+        if: always()
+        run: docker compose -f docker-compose.ci.yml down -v
+
+  # -------------------------------------------------------------------
+  # ETAPA 6 – DAST con OWASP ZAP
+  # PR: escaneo base y de API. Noche: escaneo completo.
+  # Norma: ISO/IEC 27001 A.8.29; OWASP Top 10 y API Security Top 10
+  # -------------------------------------------------------------------
+  dast:
+    name: "6 · DAST (OWASP ZAP)"
+    runs-on: ubuntu-latest
+    needs: [imagenes]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Levantar ambiente efímero
+        env:
+          JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+          DB_PASSWORD: ${{ secrets.CI_DB_PASSWORD }}
+        run: docker compose -f docker-compose.ci.yml up -d --build --wait
+      - name: ZAP – escaneo base de la SPA
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: ${{ env.BASE_URL }}
+          rules_file_name: .zap/rules.tsv
+          fail_action: true
+          allow_issue_writing: false
+      - name: ZAP – escaneo de la API desde el contrato OpenAPI
+        uses: zaproxy/action-api-scan@v0.9.0
+        with:
+          target: ${{ env.API_URL }}/openapi.json
+          format: openapi
+          rules_file_name: .zap/rules.tsv
+          fail_action: true
+          allow_issue_writing: false
+      - name: ZAP – escaneo completo (solo nocturno)
+        if: github.event_name == 'schedule'
+        uses: zaproxy/action-full-scan@v0.12.0
+        with:
+          target: ${{ env.BASE_URL }}
+          rules_file_name: .zap/rules.tsv
+          fail_action: true
+          allow_issue_writing: false
+
+  # -------------------------------------------------------------------
+  # ETAPA 7 – Rendimiento con k6 (rama main y nocturno)
+  # Norma: ISO/IEC 25010 (eficiencia de desempeño); NFR-PERF
+  # -------------------------------------------------------------------
+  rendimiento:
+    name: "7 · Carga (k6, p95 < 300 ms)"
+    runs-on: ubuntu-latest
+    needs: [api-e2e]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Levantar ambiente con volumen de rendimiento
+        env:
+          JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+          DB_PASSWORD: ${{ secrets.CI_DB_PASSWORD }}
+        run: |
+          docker compose -f docker-compose.ci.yml up -d --build --wait
+          docker compose -f docker-compose.ci.yml exec -T atlas-api npm run seed:performance
+      - uses: grafana/setup-k6-action@v1
+      - name: Ejecutar escenario de carga (falla si no se cumplen umbrales)
+        uses: grafana/run-k6-action@v1
+        env:
+          K6_BASE_URL: ${{ env.API_URL }}
+          K6_INSECURE_SKIP_TLS_VERIFY: "true"
+        with:
+          path: tests/perf/contratos-carga.js
+
+  # -------------------------------------------------------------------
+  # ETAPA 8 – Despliegue a Staging y aprobación para Producción
+  # Norma: ISO/IEC 27001 A.8.32 (gestión de cambios) y A.8.31
+  # -------------------------------------------------------------------
+  staging:
+    name: "8 · Despliegue a Staging"
+    runs-on: ubuntu-latest
+    needs: [api-e2e, dast]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/deploy.sh staging "${{ github.sha }}"
+
+  produccion:
+    name: "9 · Producción (aprobación QA Lead + CreaLab)"
+    runs-on: ubuntu-latest
+    needs: [staging, rendimiento]
+    environment: production   # Requiere revisores obligatorios en GitHub
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/deploy.sh production "${{ github.sha }}"

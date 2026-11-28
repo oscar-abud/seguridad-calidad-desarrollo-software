@@ -1,0 +1,1089 @@
+{
+  "info": {
+    "_postman_id": "254ac51f-b107-419a-8d6f-137a875b4eb2",
+    "name": "Atlas – Regresión de seguridad de la API (EP5)",
+    "description": "Suite automatizada ejecutada por Newman en la etapa 5 del pipeline atlas-ci. Cubre CP-FUNC-05, CP-AUTO-01 (INC-01), CP-SEG-02 y controles transversales.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 · Preparación – datos de la empresa B",
+      "item": [
+        {
+          "name": "Login admin empresa B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 al iniciar sesión\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"csrf\", body.csrfToken);",
+                  "pm.collectionVariables.set(\"empresa_B\", body.usuario.empresa_id);",
+                  "pm.test(\"El token no viaja en el cuerpo (solo cookie HttpOnly) – INC-02\", () => {",
+                  "  pm.expect(body).to.not.have.property(\"token\");",
+                  "});",
+                  "const sc = pm.response.headers.filter(h => h.key.toLowerCase() === \"set-cookie\").map(h => h.value).join(\";\");",
+                  "pm.test(\"Cookie de sesión HttpOnly; Secure; SameSite=Strict\", () => {",
+                  "  pm.expect(sc).to.match(/HttpOnly/i);",
+                  "  pm.expect(sc).to.match(/Secure/i);",
+                  "  pm.expect(sc).to.match(/SameSite=Strict/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{user_admin_B}}\",\n  \"password\": \"{{pass_admin_B}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Crear cliente en B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Identificador no secuencial (UUID) – INC-01\", () => {",
+                  "  pm.expect(b.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+                  "});",
+                  "pm.collectionVariables.set(\"id_cliente_B\", b.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "clientes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Cliente Confidencial Empresa B\",\n  \"rut\": \"{{rut_cliente_B}}\",\n  \"email\": \"contacto.b@test.cl\",\n  \"telefono\": \"+56 9 8765 4321\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Crear contrato en B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"id_contrato_B\", pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/contratos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "contratos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente_id\": \"{{id_cliente_B}}\",\n  \"titulo\": \"Arriendo bodega B\",\n  \"fecha_inicio\": \"2026-11-01\",\n  \"fecha_fin\": \"2027-11-01\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Subir documento en B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"id_doc_B\", pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/contratos/{{id_contrato_B}}/documentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "contratos",
+                "{{id_contrato_B}}",
+                "documentos"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "archivo",
+                  "type": "file",
+                  "src": "tests/fixtures/contrato_prueba.pdf"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Logout empresa B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "logout"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "CP-FUNC-05 · Registro atómico de empresa y primer Administrador (RF-2.1)",
+      "item": [
+        {
+          "name": "Registro con correo de administrador inválido → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400 con detalle por campo\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().errors).to.include(\"admin.email\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/empresas/registro",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "empresas",
+                "registro"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"empresa\": {\n    \"razon_social\": \"Ferretería Atómica SpA\",\n    \"rut\": \"{{rut_empresa_nueva}}\"\n  },\n  \"admin\": {\n    \"nombre\": \"Ana Soto\",\n    \"email\": \"correo-invalido\",\n    \"password\": \"Atl@s2026!Nueva\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "Reintento válido con el mismo RUT → 201 (no quedó empresa huérfana)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201: la transacción anterior se revirtió por completo\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"El primer usuario recibe el rol ADMIN\", () => pm.expect(pm.response.json().admin.rol).to.eql(\"ADMIN\"));",
+                  "pm.test(\"La respuesta no expone el hash de la contraseña\", () => pm.expect(pm.response.text()).to.not.match(/\\$2[aby]\\$/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/empresas/registro",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "empresas",
+                "registro"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"empresa\": {\n    \"razon_social\": \"Ferretería Atómica SpA\",\n    \"rut\": \"{{rut_empresa_nueva}}\"\n  },\n  \"admin\": {\n    \"nombre\": \"Ana Soto\",\n    \"email\": \"ana.soto@ferreteria-atomica.test\",\n    \"password\": \"Atl@s2026!Nueva\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "Registro duplicado → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409 por RUT de empresa ya registrado\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/empresas/registro",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "empresas",
+                "registro"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"empresa\": {\n    \"razon_social\": \"Duplicada SpA\",\n    \"rut\": \"{{rut_empresa_nueva}}\"\n  },\n  \"admin\": {\n    \"nombre\": \"Otro\",\n    \"email\": \"otro@duplicada.test\",\n    \"password\": \"Atl@s2026!Otra\"\n  }\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "CP-AUTO-01 · Regresión de aislamiento entre empresas (IDOR/BOLA) – INC-01",
+      "item": [
+        {
+          "name": "Login admin empresa A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 al iniciar sesión\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"csrf\", body.csrfToken);",
+                  "pm.collectionVariables.set(\"empresa_A\", body.usuario.empresa_id);",
+                  "pm.test(\"El token no viaja en el cuerpo (solo cookie HttpOnly) – INC-02\", () => {",
+                  "  pm.expect(body).to.not.have.property(\"token\");",
+                  "});",
+                  "const sc = pm.response.headers.filter(h => h.key.toLowerCase() === \"set-cookie\").map(h => h.value).join(\";\");",
+                  "pm.test(\"Cookie de sesión HttpOnly; Secure; SameSite=Strict\", () => {",
+                  "  pm.expect(sc).to.match(/HttpOnly/i);",
+                  "  pm.expect(sc).to.match(/Secure/i);",
+                  "  pm.expect(sc).to.match(/SameSite=Strict/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{user_admin_A}}\",\n  \"password\": \"{{pass_admin_A}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET cliente de B → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404 (no confirma existencia del recurso ajeno)\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"La respuesta no contiene datos de la empresa B\", () => {",
+                  "  const txt = pm.response.text();",
+                  "  pm.expect(txt).to.not.include(pm.collectionVariables.get(\"rut_cliente_B\"));",
+                  "  pm.expect(txt).to.not.include(\"Empresa B\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes/{{id_cliente_B}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "clientes",
+                "{{id_cliente_B}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "PUT cliente de B → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404 (no confirma existencia del recurso ajeno)\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"La respuesta no contiene datos de la empresa B\", () => {",
+                  "  const txt = pm.response.text();",
+                  "  pm.expect(txt).to.not.include(pm.collectionVariables.get(\"rut_cliente_B\"));",
+                  "  pm.expect(txt).to.not.include(\"Empresa B\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes/{{id_cliente_B}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "clientes",
+                "{{id_cliente_B}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Modificado por A\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE cliente de B → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404 (no confirma existencia del recurso ajeno)\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"La respuesta no contiene datos de la empresa B\", () => {",
+                  "  const txt = pm.response.text();",
+                  "  pm.expect(txt).to.not.include(pm.collectionVariables.get(\"rut_cliente_B\"));",
+                  "  pm.expect(txt).to.not.include(\"Empresa B\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes/{{id_cliente_B}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "clientes",
+                "{{id_cliente_B}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET contrato de B → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404 (no confirma existencia del recurso ajeno)\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"La respuesta no contiene datos de la empresa B\", () => {",
+                  "  const txt = pm.response.text();",
+                  "  pm.expect(txt).to.not.include(pm.collectionVariables.get(\"rut_cliente_B\"));",
+                  "  pm.expect(txt).to.not.include(\"Empresa B\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/contratos/{{id_contrato_B}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "contratos",
+                "{{id_contrato_B}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET metadatos de documento de B → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404 (no confirma existencia del recurso ajeno)\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"La respuesta no contiene datos de la empresa B\", () => {",
+                  "  const txt = pm.response.text();",
+                  "  pm.expect(txt).to.not.include(pm.collectionVariables.get(\"rut_cliente_B\"));",
+                  "  pm.expect(txt).to.not.include(\"Empresa B\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/documentos/{{id_doc_B}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "documentos",
+                "{{id_doc_B}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET descarga de documento de B → 404 (endpoint de INC-01)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404 (no confirma existencia del recurso ajeno)\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"La respuesta no contiene datos de la empresa B\", () => {",
+                  "  const txt = pm.response.text();",
+                  "  pm.expect(txt).to.not.include(pm.collectionVariables.get(\"rut_cliente_B\"));",
+                  "  pm.expect(txt).to.not.include(\"Empresa B\");",
+                  "});",
+                  "",
+                  "pm.test(\"No se entrega ningún PDF\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.not.include(\"application/pdf\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/documentos/{{id_doc_B}}/descargar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "documentos",
+                "{{id_doc_B}}",
+                "descargar"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Crear contrato en A con cliente de B → 400/404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Asociación rechazada\", () => pm.expect(pm.response.code).to.be.oneOf([400, 404]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/contratos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "contratos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente_id\": \"{{id_cliente_B}}\",\n  \"titulo\": \"Asociación cruzada\",\n  \"fecha_inicio\": \"2026-11-01\",\n  \"fecha_fin\": \"2027-11-01\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Asignación masiva: empresa_id de B en el cuerpo es ignorado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"El cliente queda en la empresa del token (A), no en B\", () => {",
+                  "  pm.expect(pm.response.json().empresa_id).to.eql(pm.collectionVariables.get(\"empresa_A\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "clientes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Cliente asignación masiva\",\n  \"rut\": \"11.111.111-1\",\n  \"empresa_id\": \"{{empresa_B}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Listado de clientes de A no contiene registros de B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const ids = pm.response.json().data.map(c => c.id);",
+                  "pm.test(\"Sin fuga en listados\", () => pm.expect(ids).to.not.include(pm.collectionVariables.get(\"id_cliente_B\")));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes?limit=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "clientes?limit=100"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "CP-SEG-02 · RBAC del rol Editor y protección CSRF",
+      "item": [
+        {
+          "name": "Login editor empresa A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 al iniciar sesión\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"csrf\", body.csrfToken);",
+                  "pm.collectionVariables.set(\"empresa_A_editor\", body.usuario.empresa_id);",
+                  "pm.test(\"El token no viaja en el cuerpo (solo cookie HttpOnly) – INC-02\", () => {",
+                  "  pm.expect(body).to.not.have.property(\"token\");",
+                  "});",
+                  "const sc = pm.response.headers.filter(h => h.key.toLowerCase() === \"set-cookie\").map(h => h.value).join(\";\");",
+                  "pm.test(\"Cookie de sesión HttpOnly; Secure; SameSite=Strict\", () => {",
+                  "  pm.expect(sc).to.match(/HttpOnly/i);",
+                  "  pm.expect(sc).to.match(/Secure/i);",
+                  "  pm.expect(sc).to.match(/SameSite=Strict/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{user_editor_A}}\",\n  \"password\": \"{{pass_editor_A}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Editor: POST cliente → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "clientes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"No permitido\",\n  \"rut\": \"11.111.111-1\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Editor: DELETE cliente → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes/{{id_cliente_A}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "clientes",
+                "{{id_cliente_A}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST sin cabecera X-CSRF-Token → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Solicitud rechazada por falta de token anti-CSRF\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "clientes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Sin CSRF\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "SEG-TRANSV · Cabeceras, manejo de errores y revocación",
+      "item": [
+        {
+          "name": "Cabeceras de seguridad en la API",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const h = (k) => pm.response.headers.get(k) || \"\";",
+                  "pm.test(\"HSTS presente\", () => pm.expect(h(\"Strict-Transport-Security\")).to.include(\"max-age\"));",
+                  "pm.test(\"nosniff\", () => pm.expect(h(\"X-Content-Type-Options\")).to.eql(\"nosniff\"));",
+                  "pm.test(\"CSP presente y script-src sin unsafe-inline – INC-02\", () => {",
+                  "  const csp = h(\"Content-Security-Policy\");",
+                  "  pm.expect(csp).to.include(\"default-src\");",
+                  "  const script = (csp.match(/script-src[^;]*/) || [\"\"])[0];",
+                  "  pm.expect(script).to.not.include(\"unsafe-inline\");",
+                  "});",
+                  "pm.test(\"frame-ancestors 'none'\", () => pm.expect(h(\"Content-Security-Policy\")).to.include(\"frame-ancestors 'none'\"));",
+                  "pm.test(\"No revela tecnología (X-Powered-By)\", () => pm.expect(pm.response.headers.has(\"X-Powered-By\")).to.be.false);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Error controlado sin traza ni detalles de PostgreSQL",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Mensaje genérico\", () => {",
+                  "  const t = pm.response.text();",
+                  "  pm.expect(t).to.not.match(/at\\s+\\S+\\s\\(|node_modules|syntax error|pg_|postgres/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes/abc'%20OR%201=1--",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "clientes",
+                "abc'%20OR%201=1--"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "logout"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reutilizar sesión tras logout → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Sesión revocada (lista de denegación por jti)\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "clientes"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "csrf",
+      "value": ""
+    },
+    {
+      "key": "empresa_A",
+      "value": ""
+    },
+    {
+      "key": "empresa_B",
+      "value": ""
+    },
+    {
+      "key": "empresa_A_editor",
+      "value": ""
+    },
+    {
+      "key": "id_cliente_B",
+      "value": ""
+    },
+    {
+      "key": "id_contrato_B",
+      "value": ""
+    },
+    {
+      "key": "id_doc_B",
+      "value": ""
+    }
+  ]
+}

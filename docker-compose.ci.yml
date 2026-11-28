@@ -1,0 +1,47 @@
+# Ambiente efímero de CI: misma topología que Staging, datos sintéticos,
+# secretos inyectados desde GitHub Secrets (nunca escritos en el repo).
+services:
+  atlas-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: atlas
+      POSTGRES_USER: atlas_app
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?definir DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atlas_app"]
+      interval: 5s
+      retries: 10
+    networks: [interna]
+
+  atlas-api:
+    build: ./api
+    environment:
+      NODE_ENV: test
+      DATABASE_URL: postgres://atlas_app:${DB_PASSWORD}@atlas-db:5432/atlas
+      JWT_SECRET: ${JWT_SECRET:?definir JWT_SECRET}
+      JWT_TTL_SECONDS: "900"
+      COOKIE_SECURE: "true"
+    depends_on:
+      atlas-db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 5s
+      retries: 12
+    networks: [interna]
+
+  atlas-frontend:
+    build: ./frontend
+    networks: [interna]
+
+  proxy:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./infra/nginx-ci.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./infra/certs:/etc/nginx/certs:ro
+    ports: ["8443:443"]
+    depends_on: [atlas-api, atlas-frontend]
+    networks: [interna]
+
+networks:
+  interna:
+    driver: bridge
