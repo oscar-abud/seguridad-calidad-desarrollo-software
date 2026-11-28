@@ -128,7 +128,7 @@ jobs:
           npm ci
           npx vitest run --coverage \
             --coverage.thresholds.lines=80 --coverage.thresholds.branches=80
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: cobertura-${{ matrix.app }}
@@ -198,7 +198,7 @@ jobs:
           npx playwright test
       - name: Evidencia (retención 90 días)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: evidencia-api-e2e
           path: |
